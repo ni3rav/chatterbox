@@ -2,7 +2,10 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { client } from "@/lib/client";
+import { useMutation } from "@tanstack/react-query";
 import { nanoid } from "nanoid";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export default function Home() {
@@ -43,6 +46,8 @@ export default function Home() {
     return `${alias}-${nanoid(5)}`.toLowerCase();
   };
 
+  const router = useRouter();
+
   const [alias, setAlias] = useState("");
 
   useEffect(() => {
@@ -63,6 +68,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { mutate: createRoom } = useMutation({
+    mutationFn: async () => {
+      const res = await client.rooms.create.post();
+
+      if (res.status === 200) {
+        router.push(`/room/${res?.data?.roomId}`);
+      }
+    },
+  });
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md">
@@ -80,7 +95,11 @@ export default function Home() {
                 placeholder=""
               />
             </div>
-            <Button size="lg" className="w-full cursor-pointer">
+            <Button
+              size="lg"
+              className="w-full cursor-pointer"
+              onClick={() => createRoom()}
+            >
               CREATE SECURE ROOM
             </Button>
           </div>
