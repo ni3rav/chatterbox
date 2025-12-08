@@ -4,69 +4,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { client } from "@/lib/client";
 import { useMutation } from "@tanstack/react-query";
-import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useAlias } from "@/hooks/useAlias";
 
 export default function Home() {
-  const ALPHABET_LIST = [
-    "Alpha",
-    "Bravo",
-    "Charlie",
-    "Delta",
-    "Echo",
-    "Foxtrot",
-    "Golf",
-    "Hotel",
-    "India",
-    "Juliett",
-    "Kilo",
-    "Lima",
-    "Mike",
-    "November",
-    "Oscar",
-    "Papa",
-    "Quebec",
-    "Romeo",
-    "Sierra",
-    "Tango",
-    "Uniform",
-    "Victor",
-    "Whiskey",
-    "Xray",
-    "Yankee",
-    "Zulu",
-  ];
-
-  const STORAGE_KEY = "chatter-box-key";
-
-  const generateAlias = () => {
-    const alias =
-      ALPHABET_LIST[Math.floor(Math.random() * ALPHABET_LIST.length)];
-    return `${alias}-${nanoid(5)}`.toLowerCase();
-  };
-
   const router = useRouter();
-
-  const [alias, setAlias] = useState("");
-
-  useEffect(() => {
-    const main = () => {
-      const storedAlias = localStorage.getItem(STORAGE_KEY);
-
-      if (storedAlias) {
-        setAlias(storedAlias);
-        return;
-      }
-
-      const generatedAlias = generateAlias();
-      localStorage.setItem(STORAGE_KEY, generatedAlias);
-      setAlias(generatedAlias);
-    };
-
-    main();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const alias = useAlias();
 
   const { mutate: createRoom } = useMutation({
     mutationFn: async () => {
