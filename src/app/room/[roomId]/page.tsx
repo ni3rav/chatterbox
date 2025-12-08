@@ -2,13 +2,15 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useParams } from "next/navigation";
-import { Hourglass, Trash2 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
 import { useAlias } from "@/hooks/useAlias";
-import { useMutation } from "@tanstack/react-query";
 import { client } from "@/lib/client";
+import type { Message } from "@/lib/realtime";
+import { useRealtime } from "@/lib/realtime-client";
+import { cn } from "@/lib/utils";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Hourglass, Trash2 } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 function formatRemainingTime(seconds: number | null): string {
   if (seconds === null) return "0:00";
@@ -16,6 +18,14 @@ function formatRemainingTime(seconds: number | null): string {
   const secs = seconds % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
+
+const formatMessageTime = (timestamp?: number) => {
+  if (!timestamp) return "";
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
 
 function Page() {
   const params = useParams();
@@ -25,19 +35,72 @@ function Page() {
   const alias = useAlias();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { mutate: sendMessage, isPending } = useMutation({
-    mutationFn: async ({ text }: { text: string }) => {
+  const router = useRouter();
+
+  const { mutate: sendMessage, isPending } = useMutation<
+    void,
+    Error,
+    { text: string },
+    { previousMessage: string }
+  >({
+    mutationFn: async ({ text }) => {
       await client.messages.post(
         { sender: alias, text },
         { query: { roomId } }
       );
+    },
+    onMutate: ({ text }) => {
+      setMessage("");
+      return { previousMessage: text };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previousMessage !== undefined) {
+        setMessage(context.previousMessage);
+      }
+    },
+  });
+
+  useQuery({
+    queryKey: ["ttl", roomId],
+    queryFn: async () => {
+      const res = await client.rooms.ttl.get({ query: { roomId } });
+      const ttl = res.data?.ttl;
+      if (ttl !== undefined) {
+        setTimeRemaining(ttl);
+      }
+      return res.data;
+    },
+  });
+
+  const { data: messages = [], refetch: refetchMessages } = useQuery<Message[]>(
+    {
+      queryKey: ["messages", roomId],
+      queryFn: async () => {
+        const res = await client.messages.get({ query: { roomId } });
+        return res.data as Message[];
+      },
+      initialData: [],
+    }
+  );
+
+  useRealtime({
+    channels: [roomId],
+    events: ["chat.message", "chat.destroy"],
+    onData: ({ event }) => {
+      if (event === "chat.message") {
+        refetchMessages();
+      }
+      if (event === "chat.destroy") {
+        router.push("/?destroyed=true");
+      }
     },
   });
 
   useEffect(() => {
     const interval = setInterval(() => {
       setTimeRemaining((prev) => {
-        if (prev === null || prev <= 0) {
+        if (prev === null) return prev;
+        if (prev <= 0) {
           clearInterval(interval);
           return 0;
         }
@@ -58,7 +121,11 @@ function Page() {
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(roomId);
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/room/${roomId}`
+        : roomId;
+    navigator.clipboard.writeText(url);
   };
 
   return (
@@ -113,7 +180,47 @@ function Page() {
           </div>
         </header>
 
-        <div className="flex-1 bg-background overflow-hidden" />
+        <div className="flex-1 bg-background overflow-hidden px-8 py-6">
+          <div className="h-full overflow-y-auto space-y-4 pr-2">
+            {messages && messages.length > 0 ? (
+              messages.map((msg) => {
+                const isSelf = msg.sender === alias;
+                return (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "flex w-full",
+                      isSelf ? "justify-end" : "justify-start"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "max-w-xl rounded-lg border border-border px-3 py-2 shadow-sm",
+                        isSelf
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-card text-card-foreground"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground/80">
+                        <span>{msg.sender}</span>
+                        <span className="text-[10px]">
+                          {formatMessageTime(msg.timestamp)}
+                        </span>
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">
+                        {msg.text}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
+                No messages yet
+              </div>
+            )}
+          </div>
+        </div>
 
         <div className="border-t border-border bg-background px-8 py-4">
           <div className="flex items-center gap-3">
