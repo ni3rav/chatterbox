@@ -10,7 +10,7 @@ import type { Message } from "@/lib/realtime";
 import { useRealtime } from "@/lib/realtime-client";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Hourglass, Trash2 } from "lucide-react";
+import { Check, Hourglass, Send, Trash2 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -34,8 +34,11 @@ function Page() {
   const roomId = params.roomId as string;
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
   const alias = useAlias();
   const inputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   const router = useRouter();
 
@@ -109,6 +112,11 @@ function Page() {
   });
 
   useEffect(() => {
+    if (!messagesEndRef.current) return;
+    messagesEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
+
+  useEffect(() => {
     const interval = setInterval(() => {
       setTimeRemaining((prev) => {
         if (prev === null) return prev;
@@ -138,11 +146,13 @@ function Page() {
         ? `${window.location.origin}/room/${roomId}`
         : roomId;
     navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="mx-auto flex h-screen max-w-5xl flex-col overflow-hidden bg-background px-4 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[100dvh] min-h-[100dvh] max-w-5xl flex-col overflow-hidden bg-background px-4 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
         <header className="border-b border-border bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/60">
           <div className="grid gap-4 px-1 py-4 sm:grid-cols-3 sm:items-center sm:py-5">
             <div className="flex flex-col gap-1.5">
@@ -159,7 +169,14 @@ function Page() {
                   onClick={handleCopy}
                   className="h-8 px-3 text-[11px] uppercase tracking-[0.12em] bg-secondary text-secondary-foreground hover:bg-secondary/80"
                 >
-                  Copy
+                  {copied ? (
+                    <>
+                      <Check className="size-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    "Copy"
+                  )}
                 </Button>
               </div>
             </div>
@@ -207,7 +224,10 @@ function Page() {
 
         <div className="flex-1 overflow-hidden">
           <div className="mx-auto flex h-full max-w-3xl flex-col gap-4 overflow-hidden py-4">
-            <div className="h-full overflow-y-auto space-y-4 pr-1 sm:pr-2">
+            <div
+              ref={messagesScrollRef}
+              className="h-full space-y-4 overflow-y-auto pr-1 sm:pr-2"
+            >
               {isMessagesLoading ? (
                 <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
@@ -256,12 +276,13 @@ function Page() {
                   No messages yet
                 </div>
               )}
+              <div ref={messagesEndRef} />
             </div>
           </div>
         </div>
 
         <div className="border-t border-border bg-background/95 px-1 py-4 backdrop-blur supports-backdrop-filter:bg-background/70">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
             <Input
               ref={inputRef}
               type="text"
@@ -280,15 +301,19 @@ function Page() {
             <Button
               variant="default"
               size="sm"
-              className="w-full gap-2 uppercase text-xs font-semibold tracking-[0.12em] sm:w-auto"
+              className="shrink-0 gap-2 uppercase text-xs font-semibold tracking-[0.12em]"
               onClick={() => {
                 sendMessage({ text: message });
                 inputRef.current?.focus();
               }}
               disabled={!message.trim() || isPending}
             >
-              {isPending ? <Spinner className="size-4" /> : null}
-              Send
+              {isPending ? (
+                <Spinner className="size-4" />
+              ) : (
+                <Send className="size-4" aria-hidden="true" />
+              )}
+              <span className="sr-only">Send message</span>
             </Button>
           </div>
         </div>
