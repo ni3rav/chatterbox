@@ -32,6 +32,19 @@ const isBot = (userAgent: string) => {
   );
 };
 
+const isPrefetchOrHead = (req: NextRequest) => {
+  const purpose = req.headers.get("purpose") ?? "";
+  const secPurpose = req.headers.get("sec-purpose") ?? "";
+  const mwPrefetch = req.headers.get("x-middleware-prefetch") ?? "";
+
+  return (
+    req.method === "HEAD" ||
+    purpose.toLowerCase() === "prefetch" ||
+    secPurpose.toLowerCase() === "prefetch" ||
+    mwPrefetch === "1"
+  );
+};
+
 export const proxy = async (req: NextRequest) => {
   const pathName = req.nextUrl.pathname;
   const roomMatch = pathName.match(/^\/room\/([^/]+)$/);
@@ -47,8 +60,20 @@ export const proxy = async (req: NextRequest) => {
     return NextResponse.redirect(new URL("/?error=room-not-found", req.url));
 
   const userAgent = req.headers.get("user-agent") ?? "";
+  const accept = req.headers.get("accept") ?? "";
+
+  if (isPrefetchOrHead(req)) {
+    // Skip capacity changes for prefetch/HEAD
+    return NextResponse.next();
+  }
+
   if (isBot(userAgent)) {
     // Allow unfurlers/crawlers without consuming capacity or issuing cookies
+    return NextResponse.next();
+  }
+
+  if (!accept.includes("text/html")) {
+    // Non-HTML fetches (e.g., metadata/image/og scrapes) should not consume capacity
     return NextResponse.next();
   }
 
