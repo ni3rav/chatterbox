@@ -60,6 +60,15 @@ function Page() {
     },
   });
 
+  const { mutate: destroyRoom, isPending: isDestroying } = useMutation({
+    mutationFn: async () => {
+      await client.rooms.delete(undefined, { query: { roomId } });
+    },
+    onSuccess: () => {
+      router.push("/?destroyed=true");
+    },
+  });
+
   useQuery({
     queryKey: ["ttl", roomId],
     queryFn: async () => {
@@ -173,9 +182,11 @@ function Page() {
               variant="destructive"
               size="sm"
               className="gap-2 uppercase text-xs font-medium hover:bg-destructive/90"
+              disabled={isDestroying}
+              onClick={() => destroyRoom()}
             >
               <Trash2 className="size-3.5" />
-              DESTROY NOW
+              {isDestroying ? "DESTROYING..." : "DESTROY NOW"}
             </Button>
           </div>
         </header>
