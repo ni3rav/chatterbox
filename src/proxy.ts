@@ -1,6 +1,30 @@
+import { nanoid } from "nanoid";
 import { NextRequest, NextResponse } from "next/server";
 import { redis } from "./lib/redis";
-import { nanoid } from "nanoid";
+
+const normalizeConnected = (value: unknown): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter((v): v is string => typeof v === "string");
+  }
+
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((v): v is string => typeof v === "string");
+      }
+    } catch {
+      // fall through to comma-split
+    }
+
+    return value
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+};
 
 export const proxy = async (req: NextRequest) => {
   const pathName = req.nextUrl.pathname;
@@ -13,15 +37,16 @@ export const proxy = async (req: NextRequest) => {
 
   const meta = await redis.hgetall<{ connected: string[] }>(`meta:${roomId}`);
 
-  if (!meta)
+  if (!meta || Object.keys(meta).length === 0)
     return NextResponse.redirect(new URL("/?error=room-not-found", req.url));
 
+  const connected = normalizeConnected(meta.connected);
   const existingToken = req.cookies.get("x-auth-token")?.value;
 
-  if (existingToken && meta.connected.includes(existingToken))
+  if (existingToken && connected.includes(existingToken))
     return NextResponse.next();
 
-  if (meta.connected.length >= 2)
+  if (connected.length >= 2)
     return NextResponse.redirect(new URL("/?error=room-full", req.url));
 
   const token = nanoid();
@@ -35,7 +60,7 @@ export const proxy = async (req: NextRequest) => {
   });
 
   await redis.hset(`meta:${roomId}`, {
-    connected: [...meta.connected, token],
+    connected: Array.from(new Set([...connected, token])),
   });
 
   return response;
