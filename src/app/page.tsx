@@ -49,35 +49,40 @@ function Home() {
   });
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4 bg-background">
-      <div className="w-full max-w-md">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 sm:py-16">
+      <div className="w-full max-w-md space-y-4 rounded-2xl border border-border/80 bg-card/70 p-6 shadow-lg backdrop-blur">
+        <div className="space-y-1 text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Chatterbox
+          </p>
+          <h1 className="text-2xl font-semibold text-foreground">Create a room</h1>
+        </div>
         {errorMessage && (
           <div className="mb-3 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {errorMessage}
           </div>
         )}
-        <div className="border border-border bg-card/50 p-6 rounded-lg backdrop-blur-md">
-          <div className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="identity" className="text-muted-foreground">
-                Your Identity
-              </Label>
-              <Input
-                value={alias}
-                disabled
-                id="identity"
-                type="text"
-                placeholder=""
-              />
-            </div>
-            <Button
-              size="lg"
-              className="w-full cursor-pointer"
-              onClick={() => createRoom()}
-            >
-              CREATE SECURE ROOM
-            </Button>
+        <div className="space-y-5 rounded-xl border border-border bg-card/60 p-5 backdrop-blur-md">
+          <div className="space-y-2">
+            <Label htmlFor="identity" className="text-muted-foreground">
+              Your Identity
+            </Label>
+            <Input
+              value={alias}
+              disabled
+              id="identity"
+              type="text"
+              placeholder=""
+              className="bg-background/60"
+            />
           </div>
+          <Button
+            size="lg"
+            className="w-full cursor-pointer uppercase tracking-[0.12em]"
+            onClick={() => createRoom()}
+          >
+            Create secure room
+          </Button>
         </div>
       </div>
     </main>
