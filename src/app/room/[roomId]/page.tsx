@@ -11,6 +11,7 @@ import { useRealtime } from "@/lib/realtime-client";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Hourglass, Send, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -322,4 +323,8 @@ function Page() {
   );
 }
 
-export default Page;
+const ClientOnlyPage = () => <Page />;
+
+export default dynamic(() => Promise.resolve(ClientOnlyPage), {
+  ssr: false,
+});

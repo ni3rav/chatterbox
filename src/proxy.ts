@@ -26,6 +26,12 @@ const normalizeConnected = (value: unknown): string[] => {
   return [];
 };
 
+const isBot = (userAgent: string) => {
+  return /bot|crawl|spider|slurp|facebookexternalhit|embedder|preview|curl|wget|python-requests/i.test(
+    userAgent
+  );
+};
+
 export const proxy = async (req: NextRequest) => {
   const pathName = req.nextUrl.pathname;
   const roomMatch = pathName.match(/^\/room\/([^/]+)$/);
@@ -39,6 +45,12 @@ export const proxy = async (req: NextRequest) => {
 
   if (!meta || Object.keys(meta).length === 0)
     return NextResponse.redirect(new URL("/?error=room-not-found", req.url));
+
+  const userAgent = req.headers.get("user-agent") ?? "";
+  if (isBot(userAgent)) {
+    // Allow unfurlers/crawlers without consuming capacity or issuing cookies
+    return NextResponse.next();
+  }
 
   const connected = normalizeConnected(meta.connected);
   const existingToken = req.cookies.get("x-auth-token")?.value;
