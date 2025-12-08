@@ -36,12 +36,49 @@ function Page() {
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [hasJoined, setHasJoined] = useState(false);
   const alias = useAlias();
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   const router = useRouter();
+
+  useEffect(() => {
+    let cancelled = false;
+    const joinRoom = async () => {
+      try {
+        const res = await client.rooms.join.post(undefined, {
+          query: { roomId },
+        });
+
+        if (cancelled) return;
+
+        if (res.status === 409 || res.data?.error === "room-full") {
+          router.push("/?error=room-full");
+          return;
+        }
+
+        if (res.status === 404 || res.data?.error === "room-not-found") {
+          router.push("/?error=room-not-found");
+          return;
+        }
+
+        setHasJoined(true);
+      } catch (_err) {
+        console.error(_err);
+        if (!cancelled) {
+          router.push("/?error=room-full");
+        }
+      }
+    };
+
+    joinRoom();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId, router]);
 
   const { mutate: sendMessage, isPending } = useMutation<
     void,
@@ -85,6 +122,7 @@ function Page() {
       }
       return res.data;
     },
+    enabled: hasJoined,
   });
 
   const {
@@ -97,6 +135,7 @@ function Page() {
       const res = await client.messages.get({ query: { roomId } });
       return res.data as Message[];
     },
+    enabled: hasJoined,
   });
 
   useRealtime({
@@ -153,7 +192,7 @@ function Page() {
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="mx-auto flex h-[100dvh] min-h-[100dvh] max-w-5xl flex-col overflow-hidden bg-background px-4 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-dvh min-h-dvh max-w-5xl flex-col overflow-hidden bg-background px-4 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
         <header className="border-b border-border bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/60">
           <div className="grid gap-4 px-1 py-4 sm:grid-cols-3 sm:items-center sm:py-5">
             <div className="flex flex-col gap-1.5">
@@ -292,7 +331,7 @@ function Page() {
               onChange={(e) => setMessage(e.target.value)}
               className="flex-1 border-input bg-transparent placeholder:text-chart-4"
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && hasJoined) {
                   e.preventDefault();
                   sendMessage({ text: message });
                   inputRef.current?.focus();
@@ -307,7 +346,7 @@ function Page() {
                 sendMessage({ text: message });
                 inputRef.current?.focus();
               }}
-              disabled={!message.trim() || isPending}
+              disabled={!hasJoined || !message.trim() || isPending}
             >
               {isPending ? (
                 <Spinner className="size-4" />

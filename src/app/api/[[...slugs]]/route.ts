@@ -7,6 +7,30 @@ import { authMiddleware } from "./auth";
 
 const ROOM_TTL_SECONDS = 60 * 10;
 
+const normalizeConnected = (value: unknown): string[] => {
+  if (Array.isArray(value)) {
+    return value.filter((v): v is string => typeof v === "string");
+  }
+
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((v): v is string => typeof v === "string");
+      }
+    } catch {
+      // fall through to comma-split
+    }
+
+    return value
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+};
+
 const rooms = new Elysia({ prefix: "/rooms" })
   .post("/create", async () => {
     const roomId = nanoid();
@@ -20,6 +44,49 @@ const rooms = new Elysia({ prefix: "/rooms" })
 
     return { roomId };
   })
+  .post(
+    "/join",
+    async ({ query, cookie, set }) => {
+      const roomId = query.roomId;
+      const meta = await redis.hgetall<{ connected: string[] }>(
+        `meta:${roomId}`
+      );
+
+      if (!meta || Object.keys(meta).length === 0) {
+        set.status = 404;
+        return { error: "room-not-found" };
+      }
+
+      const connected = normalizeConnected(meta.connected);
+      const existingToken = cookie["x-auth-token"]?.value as string | undefined;
+
+      if (existingToken && connected.includes(existingToken)) {
+        return { ok: true };
+      }
+
+      if (connected.length >= 2) {
+        set.status = 409;
+        return { error: "room-full" };
+      }
+
+      const token = nanoid();
+
+      cookie["x-auth-token"].set({
+        value: token,
+        path: "/",
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+      });
+
+      await redis.hset(`meta:${roomId}`, {
+        connected: Array.from(new Set([...connected, token])),
+      });
+
+      return { ok: true };
+    },
+    { query: z.object({ roomId: z.string() }) }
+  )
   .use(authMiddleware)
   .get(
     "/ttl",
@@ -37,7 +104,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
       await realtime
         .channel(auth.roomId)
         .emit("chat.destroy", { isDestroyed: true });
-        
+
       await Promise.all([
         redis.del(auth.roomId),
         redis.del(`meta:${auth.roomId}`),
